@@ -20,6 +20,7 @@
 
         <!-- Lets the app read the track name from AirPlay's media session. -->
         <service android:name=".TrackListener"
+            android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

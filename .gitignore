@@ -13,3 +13,6 @@ local.properties
 *.iml
 *.iws
 *.ipr
+
+# Local backups / raw media
+backup/

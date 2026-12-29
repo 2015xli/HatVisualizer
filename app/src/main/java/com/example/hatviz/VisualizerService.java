@@ -15,6 +15,7 @@ import android.media.session.MediaSessionManager;
 import android.media.audiofx.Visualizer;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
 
 import com.google.android.things.pio.Gpio;
@@ -51,7 +52,7 @@ public class VisualizerService extends Service {
     private static final String[] SMALL_LEDS = {"GPIO2_IO02", "GPIO2_IO00", "GPIO2_IO05"};
     private static final float[] DIM = {0.15f, 0.4f, 1.0f, 0f};   // last one = LEDs off
 
-    private final Handler handler = new Handler();
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<Gpio> pins = new ArrayList<>();
     private HatDisplay display;
     private SharedPreferences prefs;
@@ -151,7 +152,7 @@ public class VisualizerService extends Service {
             if (style == 1) {               // volume meter: more LEDs when louder
                 v = average * LEDS * 1.3f > b ? 1f : 0f;
             } else if (style == 2) {        // one slowly changing color, pulsing
-                float hue = (System.currentTimeMillis() / 50) % 360;
+                float hue = (System.currentTimeMillis() / 50f) % 360;
                 int c = Color.HSVToColor(new float[]{hue, 1f, 1f});
                 color = new int[]{Color.red(c), Color.green(c), Color.blue(c)};
                 v = average * average;
