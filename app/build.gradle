@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.example.hatviz'
+    compileSdk = 35
+    defaultConfig {
+        applicationId 'com.example.hatviz'
+        // Android Things 1.0 on PICO i.MX7D runs Android 8.1 (API 27).
+        minSdk = 27
+        targetSdk = 27
+        versionCode 1
+        versionName '0.1'
+    }
+    lint {
+        // Sideloaded Android Things app; Play targetSdk rules don't apply.
+        disable 'ExpiredTargetSdkVersion'
+    }
+}
+dependencies { compileOnly 'com.google.android.things:androidthings:1.0' }

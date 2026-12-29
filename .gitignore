@@ -1,0 +1,15 @@
+# Gradle and build outputs
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+
+# Local SDK/machine config
+local.properties
+
+# Android Studio / IntelliJ files
+.idea/
+*.iml
+*.iws
+*.ipr
