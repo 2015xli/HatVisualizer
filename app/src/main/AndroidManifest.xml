@@ -9,7 +9,7 @@
         android:icon="@android:drawable/ic_media_play">
         <uses-library android:name="com.google.android.things" />
 
-        <!-- No activity on purpose: covering AirPlay's screen crashes it (picture-in-picture). -->
+        <!-- No activity on purpose: it would cover the media app's screen. -->
         <service android:name=".VisualizerService" android:exported="true" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
@@ -18,7 +18,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Lets the app read the track name from AirPlay's media session. -->
+        <!-- Lets the app read the track name from a media session. -->
         <service android:name=".TrackListener"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

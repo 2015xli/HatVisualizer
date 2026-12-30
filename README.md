@@ -6,8 +6,9 @@ controller for the **Android Things 1.0 Starter Kit** (**NXP PICO i.MX7D** +
 
 It captures the system output mix via Android's `Visualizer(0)` API and drives
 the Rainbow HAT's 7 APA102 RGB LEDs and 4-character HT16K33 alphanumeric
-display while running quietly behind an AirPlay receiver
-(`io.github.jqssun.airplay`).
+display while running quietly behind whatever app is playing. It has been tested with
+[AirPlay Server](https://github.com/jqssun/android-airplay-server)
+(`io.github.jqssun.airplay`) as the audio source.
 
 ---
 
@@ -17,7 +18,7 @@ display while running quietly behind an AirPlay receiver
 
 | Full Setup (AirPlay + Rainbow HAT) | Style 1: Spectrum (`STY1`) |
 |---|---|
-| ![Starter kit running AirPlay with scrolling display and small LEDs off](docs/setup.jpg) | ![6-band rainbow spectrum with scrolling track text](docs/style-spectrum.jpg) |
+| ![Starter kit running AirPlay with scrolling display and small LEDs off](docs/setup.jpg) | ![7-band rainbow spectrum with scrolling track text](docs/style-spectrum.jpg) |
 
 | Style 2: Volume Meter (`STY2`) | Style 3: Color Pulse (`STY3`) | Clock Mode (`CLOK`) |
 |---|---|---|
@@ -33,13 +34,12 @@ display while running quietly behind an AirPlay receiver
   (Button B), and **AUTO / clock-only display toggle** (Button C), persisted in
   `SharedPreferences`.
 - **Scrolling track title** on the 4-character 14-segment HT16K33 display read
-  from `io.github.jqssun.airplay`'s active `MediaSession`, automatically falling
+  from an active `MediaSession`, automatically falling
   back to a 12-hour clock (`HH.MM` with blinking decimal point) after 5 seconds
   of silence or when notification access is not yet enabled.
 - **Headless foreground service (no launcher Activity)** so it never pauses the
-  AirPlay app (see [Why There Is No Activity](#why-there-is-no-activity)).
-- **Auto-start at boot** via `BootReceiver`, which also launches the AirPlay
-  receiver after a 15-second delay so networking can come up.
+  media app (see [Why There Is No Activity](#why-there-is-no-activity)).
+- **Auto-start at boot** via `BootReceiver`.
 
 ---
 
@@ -66,23 +66,24 @@ API 27)** with the **Pimoroni Rainbow HAT**.
 ```mermaid
 flowchart LR
     Boot["BOOT_COMPLETED"] --> BR["BootReceiver"]
-    ADB["adb am start-foreground-service"] --> VS["VisualizerService"]
-    BR -- "boot=true" --> VS
-    VS -- "15s delay (boot)" --> AP["io.github.jqssun.airplay"]
-    Mix["System Audio Mix (session 0)"] --> Viz["Android Visualizer FFT"]
+    BR --> VS["VisualizerService"]
+    ADB["adb am start-foreground-service"] --> VS
+    App["Any media app"] --> Mix["System audio mix (session 0)"]
+    Mix --> Viz["Android Visualizer FFT"]
     Viz --> VS
     VS -- "SPI3.1" --> LEDs["7x APA102 Rainbow LEDs"]
     VS -- "I2C1 0x70" --> Disp["HatDisplay (HT16K33)"]
     Btns["Buttons A / B / C (GPIO)"] --> VS
-    VS -- "MediaSessionManager" --> TL["TrackListener (NLS)"]
-    AP -. "MediaMetadata" .-> TL
+    App -- "MediaMetadata" --> MSM["MediaSessionManager"]
+    MSM --> VS
+    TL["TrackListener (grants access)"] -.-> MSM
 ```
 
 | File | Purpose |
 |---|---|
-| `app/src/main/java/com/example/hatviz/VisualizerService.java` | Foreground service owning the `Visualizer(0)` FFT loop, APA102 SPI writes, GPIO buttons/LEDs, display timer, `MediaSession` lookup, `SharedPreferences`, and delayed AirPlay boot launch. |
+| `app/src/main/java/com/example/hatviz/VisualizerService.java` | Foreground service owning the `Visualizer(0)` FFT loop, APA102 SPI writes, GPIO buttons/LEDs, display timer, `MediaSession` lookup, and `SharedPreferences`. |
 | `app/src/main/java/com/example/hatviz/HatDisplay.java` | Minimal I2C driver for the HT16K33 4-character 14-segment display with an ASCII `0x20`–`0x5A` font table (59 entries) and accent-stripping normalizer. |
-| `app/src/main/java/com/example/hatviz/BootReceiver.java` | Receives `ACTION_BOOT_COMPLETED` (null-intent guarded) and starts `VisualizerService` as a foreground service with `boot=true`. |
+| `app/src/main/java/com/example/hatviz/BootReceiver.java` | Receives `ACTION_BOOT_COMPLETED` (null-intent guarded) and starts `VisualizerService` as a foreground service. |
 | `app/src/main/java/com/example/hatviz/TrackListener.java` | Empty `NotificationListenerService`; enabling it grants permission to call `MediaSessionManager.getActiveSessions(...)`. |
 | `app/src/main/AndroidManifest.xml` | Declares permissions, `com.google.android.things` library, and the 3 exported components (`VisualizerService`, `BootReceiver`, `TrackListener`) with no Activity. |
 | `app/build.gradle` | Module config: `compileSdk = 35`, `minSdk = 27`, `targetSdk = 27`, `compileOnly 'com.google.android.things:androidthings:1.0'`, `ExpiredTargetSdkVersion` lint disabled. |
@@ -96,20 +97,10 @@ flowchart LR
 
 ### Why There Is No Activity
 
-Earlier builds included a `Theme.NoDisplay` `MainActivity` that started
-`VisualizerService` and immediately called `finish()`. Launching it while
-`io.github.jqssun.airplay` was in front caused AirPlay to crash:
-
-```text
-E/AndroidRuntime: Process: io.github.jqssun.airplay
-    at io.github.jqssun.airplay.MainActivity.onUserLeaveHint(...)
-java.lang.IllegalStateException: enterPictureInPictureMode: Device doesn't support picture-in-picture mode.
-```
-
-Because Android Things does not support Picture-in-Picture, pausing the AirPlay
-activity triggers that crash before `HatVisualizer` even starts. Running purely
-as a foreground service (`BootReceiver` on boot, `adb` during development)
-avoids ever bringing an Activity in front of AirPlay.
+An activity would cover the media app's screen. An earlier build with one made
+AirPlay Server crash, because it tried to enter Picture-in-Picture, which
+Android Things does not support. The app therefore runs only as a foreground
+service, started by `BootReceiver` or `adb`.
 
 ### Audio FFT & LED Rendering
 
@@ -157,7 +148,7 @@ avoids ever bringing an Activity in front of AirPlay.
   Things 1.0, dangerous permissions are auto-granted **after a reboot** or
   immediately when installed with `adb install -g`.
 - `android.permission.MODIFY_AUDIO_SETTINGS` — audio effect configuration.
-- `android.permission.FOREGROUND_SERVICE` — foreground service notification.
+- `android.permission.FOREGROUND_SERVICE` — only needed from Android 9; unused on 8.1.
 - `android.permission.RECEIVE_BOOT_COMPLETED` — starts service on boot.
 - `com.google.android.things.permission.USE_PERIPHERAL_IO` — SPI, I2C, and GPIO.
 - `android.permission.BIND_NOTIFICATION_LISTENER_SERVICE` — guards
@@ -177,7 +168,6 @@ avoids ever bringing an Activity in front of AirPlay.
 | `EDGES` | `{40, 100, 250, 600, 1500, 3500, 8000, 18000}` | 7 frequency band edges (Hz) |
 | `COLORS` | R, O, Y, G, C, B, V | Per-band RGB tuples |
 | `DIM` | `{0.15f, 0.4f, 1.0f, 0f}` | Brightness presets cycled by Button B |
-| `AIRPLAY` | `"io.github.jqssun.airplay"` | Target package for metadata and boot launch |
 
 ---
 
@@ -187,11 +177,38 @@ avoids ever bringing an Activity in front of AirPlay.
 
 - **Android Studio** (or Gradle 8.13+ installed locally — note that this repo
   does not include `gradlew`/`gradlew.bat` scripts).
-- **JDK 21** (required for Gradle 8.13 / AGP 8.13.2; configured via
-  `gradle/gradle-daemon-jvm.properties` and the Foojay toolchain resolver).
+- **JDK 21** (pinned by `gradle/gradle-daemon-jvm.properties`, resolved with the
+  Foojay toolchain resolver; AGP 8.13 itself only needs JDK 17).
 - **Android SDK Platform 35** (`local.properties` must point `sdk.dir` to your
   local SDK).
 - **Board:** PICO i.MX7D running Android Things 1.0 (Android 8.1, API 27).
+- **An audio source app on the board**, such as
+  [AirPlay Server](https://github.com/jqssun/android-airplay-server).
+
+---
+
+## Device Setup
+
+### Audio Output
+
+These are observations from one PICO i.MX7D setup.
+
+- **USB audio takes priority over the AUX (3.5 mm) jack.** With both connected,
+  only the USB device plays.
+- **USB-to-Toslink adapter** into an AV receiver works well. Earphones can stay
+  in the AUX jack, and play when the USB adapter is removed.
+- **AUX-to-RCA splitter** into the receiver also works, with slightly lower
+  volume and quality than USB.
+- **USB-to-HDMI adapter (DisplayLink):** no second display appears
+  (`adb shell dumpsys display` lists only one), so HDMI video does not work.
+  The adapter's audio is detected as a USB sound card
+  (`USB3 TO HDMI` in `adb shell cat /proc/asound/cards`).
+
+### AirPlay Server at Boot
+
+AirPlay Server starts its own server at boot (its **Start server at boot**
+setting, on by default), so HatVisualizer does not launch it. Open it once after
+installing.
 
 ### Build
 
@@ -217,10 +234,10 @@ Expected for Android Things 1.0: `8.1.0` and `27`.
 ### Install & Start (Windows `cmd` or Linux/macOS shell)
 
 ```cmd
-adb install -r -g app-debug.apk
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Enable `TrackListener` once so the display can read AirPlay's track name
+Enable `TrackListener` once so the display can read the playing track's name
 (check any existing value first so you don't overwrite another listener; join
 multiple entries with `:`):
 
@@ -229,11 +246,8 @@ adb shell settings get secure enabled_notification_listeners
 adb shell settings put secure enabled_notification_listeners com.example.hatviz/com.example.hatviz.TrackListener
 ```
 
-> On **Android 8.1 (API 27)**, use `settings put secure`. The
-> `cmd notification allow_listener` shortcut was not added until Android 9
-> (API 28).
-
-Start the service without rebooting (and without disturbing AirPlay):
+Start the service once after installing. This is **required for auto-start**:
+Android does not send the boot event to an app that has never been started.
 
 ```cmd
 adb shell am start-foreground-service com.example.hatviz/.VisualizerService
@@ -244,6 +258,17 @@ Stop the service:
 ```cmd
 adb shell am stopservice com.example.hatviz/.VisualizerService
 ```
+
+### Restart & Shut Down the Board
+
+```cmd
+adb reboot
+adb shell reboot -p
+```
+
+The first command restarts the board. The second shuts it down: wait about 10
+seconds after the screen goes dark, then unplug power. Plug power back in to
+start it again.
 
 ### Logs & Debugging
 
@@ -256,17 +281,17 @@ adb logcat -v time HatViz:I AndroidRuntime:E *:S
 **Filter an existing dump on Windows (`cmd` / PowerShell):**
 
 ```cmd
-adb logcat -d -b all -v time | findstr /i "HatViz AirPlayService FATAL audioserver AudioFlinger"
+adb logcat -d -b all -v time | findstr /i "HatViz FATAL audioserver AudioFlinger"
 ```
 
 ```powershell
-adb logcat -d -b all -v time | Select-String -Pattern "HatViz|AirPlayService|FATAL|audioserver|AudioFlinger"
+adb logcat -d -b all -v time | Select-String -Pattern "HatViz|FATAL|audioserver|AudioFlinger"
 ```
 
 **Linux / macOS:**
 
 ```bash
-adb logcat -d -b all -v time | grep -iE "HatViz|AirPlayService|FATAL|audioserver|AudioFlinger"
+adb logcat -d -b all -v time | grep -iE "HatViz|FATAL|audioserver|AudioFlinger"
 ```
 
 Healthy startup output looks like:
@@ -281,11 +306,12 @@ I HatViz  : loudest=42
 
 ## Troubleshooting
 
-- **AirPlay crashes with `enterPictureInPictureMode: Device doesn't support picture-in-picture mode`:**
-  Do not launch another Activity over `io.github.jqssun.airplay`. Use
-  `BootReceiver` or `adb shell am start-foreground-service com.example.hatviz/.VisualizerService`.
-- **`Start failed` / `SecurityException` on `new Visualizer(0)`:**
-  `RECORD_AUDIO` was not granted yet. Reinstall with `adb install -r -g app-debug.apk`,
+- **The media app crashes with a picture-in-picture error:**
+  Do not launch another activity over it. Start the visualizer with
+  `adb shell am start-foreground-service com.example.hatviz/.VisualizerService`.
+- **`Start failed` in the log:**
+  Check the exception below it. If `new Visualizer(0)` failed, `RECORD_AUDIO`
+  may not be granted yet. Reinstall with `adb install -r -g app/build/outputs/apk/debug/app-debug.apk`,
   run `adb shell pm grant com.example.hatviz android.permission.RECORD_AUDIO`,
   or reboot the board.
 - **`Permission Denial` when running `adb shell am start-foreground-service`:**
@@ -293,7 +319,7 @@ I HatViz  : loudest=42
   `app/src/main/AndroidManifest.xml` (or run `adb root` first).
 - **`loudest=0` continuously while music should be playing:**
   Confirm audio is actually playing through the system output mix (and that
-  AirPlay did not crash). Run `adb shell dumpsys media.audio_flinger` during
+  the media app did not crash). Run `adb shell dumpsys media.audio_flinger` during
   playback to inspect active tracks.
 - **Display only shows the clock while music plays:**
   Verify `TrackListener` is enabled via

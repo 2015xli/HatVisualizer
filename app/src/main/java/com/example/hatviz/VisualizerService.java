@@ -47,7 +47,6 @@ public class VisualizerService extends Service {
     private float peak = 20f;
     private long lastLog;
 
-    private static final String AIRPLAY = "io.github.jqssun.airplay";
     private static final String[] BUTTONS = {"GPIO6_IO14", "GPIO6_IO15", "GPIO2_IO07"}; // A, B, C
     private static final String[] SMALL_LEDS = {"GPIO2_IO02", "GPIO2_IO00", "GPIO2_IO05"};
     private static final float[] DIM = {0.15f, 0.4f, 1.0f, 0f};   // last one = LEDs off
@@ -265,7 +264,7 @@ public class VisualizerService extends Service {
             for (MediaController c : sessions.getActiveSessions(
                     new ComponentName(this, TrackListener.class))) {
                 MediaMetadata data = c.getMetadata();
-                if (!AIRPLAY.equals(c.getPackageName()) || data == null) continue;
+                if (data == null) continue;
                 String title = data.getString(MediaMetadata.METADATA_KEY_TITLE);
                 String artist = data.getString(MediaMetadata.METADATA_KEY_ARTIST);
                 if (title != null) return artist == null ? title : artist + " - " + title;
@@ -276,25 +275,8 @@ public class VisualizerService extends Service {
         return null;
     }
 
-    private void launchAirPlay() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage(AIRPLAY);
-        if (launch != null) {
-            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } else {
-            Log.e(TAG, "AirPlay Server is not installed");
-        }
-    }
-
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && intent.getBooleanExtra("boot", false)) {
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    launchAirPlay();
-                }
-            }, 15000);   // give the network time to come up
-        }
         return START_STICKY;
     }
 

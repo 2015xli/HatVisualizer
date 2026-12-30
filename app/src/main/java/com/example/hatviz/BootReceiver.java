@@ -10,7 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (intent != null
                 && Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             context.startForegroundService(
-                    new Intent(context, VisualizerService.class).putExtra("boot", true));
+                    new Intent(context, VisualizerService.class));
         }
     }
 }
